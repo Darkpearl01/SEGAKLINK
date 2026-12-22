@@ -350,7 +350,7 @@ fun buildHomeContent(
             TextView(context).apply {
                 text = "›"
                 gravity = Gravity.CENTER
-                setTextColor(textPrimary)
+                setTextColor(Color.parseColor("#2B2D42"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f)
                 typeface = Typeface.DEFAULT_BOLD
                 background = GradientDrawable().apply {
