@@ -46,24 +46,15 @@ class MetrolistPresentation(
     private val path = ArrayList<String>()
 
     private lateinit var art: ImageView
-    private lateinit var nowPlayingLabel: TextView
     private lateinit var song: TextView
     private lateinit var artist: TextView
     private lateinit var playButton: ImageView
     private lateinit var progress: SeekBar
     private lateinit var timeStart: TextView
     private lateinit var timeEnd: TextView
-    private lateinit var screen: FrameLayout
-    private lateinit var card: LinearLayout
+    private lateinit var screen: LinearLayout
     private lateinit var list: LinearLayout
-
-    // Deep charcoal + warm accent, matching the reference mood.
-    private val surface = Color.parseColor("#0C0C0E")
-    private val cardFill = Color.parseColor("#1A1A1E")
-    private val onSurface = Color.parseColor("#F5F3F0")
-    private val muted = Color.parseColor("#9A9590")
-    private val accent = Color.parseColor("#FF8A4C")
-    private val glassStroke = Color.argb(40, 255, 255, 255)
+    private val ui by lazy { CarUi(context) }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -93,38 +84,47 @@ class MetrolistPresentation(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Top bar.
+        val top = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(image(R.drawable.ic_ui_note, ui.primary), LinearLayout.LayoutParams(ui.px(22), ui.px(22)))
+            addView(ui.text("Metrolist", 18, ui.onSurface, ui.headline).apply { setPadding(ui.px(8), 0, ui.px(8), 0) })
+            addView(ui.text("· Media Session", 12, ui.variant, ui.mono), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = ui.ripple(ui.high, 999)
+                setPadding(ui.px(12), ui.px(10), ui.px(20), ui.px(10))
+                addView(image(R.drawable.ic_ui_back, ui.onSurface), LinearLayout.LayoutParams(ui.px(22), ui.px(22)))
+                addView(ui.text("Home", 15, ui.onSurface, ui.strong))
+                setOnClickListener { onBack() }
+            })
+        }
 
+        // Now playing card.
         art = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = shape(0x22FFFFFF, 20)
+            background = ui.shape(ui.high, 20, true)
             clipToOutline = true
-            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
         }
+        val artBox = object : FrameLayout(context) {
+            override fun onMeasure(w: Int, h: Int) {
+                super.onMeasure(w, h)
+                val side = minOf(measuredWidth, measuredHeight, ui.px(320))
+                val exact = MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY)
+                art.measure(exact, exact)
+            }
+        }.apply { addView(art, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)) }
 
-        nowPlayingLabel = text("Now playing", 11f, muted).apply {
-            letterSpacing = 0.04f
+        song = ui.text("Connecting...", 28, ui.onSurface, ui.headline).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        song = text("Connecting to Metrolist…", 22f, onSurface).apply {
-            maxLines = 2
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-        }
-        artist = text("", 14f, muted)
-
-        playButton = circleIcon(R.drawable.ic_player_play, accent, onSurface) {
-            val c = controller ?: return@circleIcon
-            if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause()
-            else c.transportControls.play()
-        }
-
-        timeStart = text("0:00", 11f, muted)
-        timeEnd = text("0:00", 11f, muted)
-
+        artist = ui.text("", 15, ui.variant, ui.body).apply { maxLines = 2 }
         progress = SeekBar(context).apply {
-            progressTintList = ColorStateList.valueOf(accent)
-            progressBackgroundTintList = ColorStateList.valueOf(Color.argb(60, 255, 255, 255))
-            thumbTintList = ColorStateList.valueOf(onSurface)
-            splitTrack = false
-            setPadding(0, 0, 0, 0)
+            progressTintList = ColorStateList.valueOf(ui.accent)
+            progressBackgroundTintList = ColorStateList.valueOf(ui.highest)
+            thumbTintList = ColorStateList.valueOf(ui.accent)
+            setPadding(ui.px(8), ui.px(8), ui.px(8), ui.px(8))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {}
                 override fun onStartTrackingTouch(bar: SeekBar) {}
@@ -133,95 +133,51 @@ class MetrolistPresentation(
                 }
             })
         }
-
-        // Transport: prev · play · next
-        val controls = LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            orientation = LinearLayout.HORIZONTAL
-            addView(icon(R.drawable.ic_player_prev, onSurface) {
-                controller?.transportControls?.skipToPrevious()
-            }, size(48, 48))
-            addView(playButton, size(58, 58).apply { setMargins(dp(14), 0, dp(14), 0) })
-            addView(icon(R.drawable.ic_player_next, onSurface) {
-                controller?.transportControls?.skipToNext()
-            }, size(48, 48))
+        timeStart = ui.text("0:00", 12, ui.variant, ui.mono)
+        timeEnd = ui.text("0:00", 12, ui.variant, ui.mono)
+        playButton = circle(R.drawable.ic_player_play, ui.accent, ui.onAccent) {
+            val c = controller ?: return@circle
+            if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause()
+            else c.transportControls.play()
         }
-
-        // Right-hand column: labels + seek + transport
+        fun round(size: Int) = LinearLayout.LayoutParams(ui.px(size), ui.px(size)).apply { marginEnd = ui.px(16) }
         val details = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(nowPlayingLabel)
-            addView(song, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
-            addView(artist, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
-
-            val seekRow = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(progress, LinearLayout.LayoutParams(-1, dp(28)))
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    addView(timeStart, LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(timeEnd)
-                })
-            }
-            addView(seekRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-            addView(controls, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            addView(ui.text("NOW PLAYING", 12, ui.primary, ui.mono))
+            addView(song, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.px(6) })
+            addView(artist, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.px(4) })
+            addView(progress, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.px(12) })
+            addView(LinearLayout(context).apply {
+                addView(timeStart, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(timeEnd)
+            })
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(circle(R.drawable.ic_player_prev, ui.high, ui.onSurface) { controller?.transportControls?.skipToPrevious() }, round(56))
+                addView(playButton, round(64))
+                addView(circle(R.drawable.ic_player_next, ui.high, ui.onSurface) { controller?.transportControls?.skipToNext() }, round(56))
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.px(16) })
         }
-
-        // Top player card: art | details
-        val playerRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = glassCard(cardFill, 24)
-
-            addView(object : FrameLayout(context) {
-                override fun onMeasure(w: Int, h: Int) {
-                    val side = minOf(
-                        MeasureSpec.getSize(h).takeIf { it > 0 } ?: dp(140),
-                        (context.resources.displayMetrics.widthPixels * 0.32f).toInt()
-                    ).coerceAtLeast(dp(100))
-                    val exact = MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY)
-                    super.onMeasure(exact, exact)
-                }
-            }.apply {
-                addView(art, FrameLayout.LayoutParams(-1, -1))
-            })
-
-            addView(details, LinearLayout.LayoutParams(0, -1, 1f).apply {
-                marginStart = dp(18)
-            })
+        val card = LinearLayout(context).apply {
+            background = ui.shape(ui.card, 24, true)
+            setPadding(ui.px(32), ui.px(24), ui.px(32), ui.px(24))
+            addView(artBox, LinearLayout.LayoutParams(0, -1, 4f))
+            addView(details, LinearLayout.LayoutParams(0, -1, 8f).apply { marginStart = ui.px(32) })
         }
 
         list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-
-        // Back / Home chip in the corner
-        val backChip = text("‹  Home", 13f, onSurface).apply {
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            background = ripple(0x22FFFFFF, 20)
-            setOnClickListener { onBack() }
-        }
-
-        card = LinearLayout(context).apply {
+        screen = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(10), dp(16), dp(12))
-            addView(LinearLayout(context).apply {
-                gravity = Gravity.END
-                addView(backChip)
-            })
-            addView(playerRow, LinearLayout.LayoutParams(-1, 0, 1.6f).apply {
-                topMargin = dp(6)
-            })
+            background = ambient(ui.highest)
+            setPadding(ui.px(28), ui.px(20), ui.px(28), ui.px(20))
+            addView(top)
+            addView(card, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, ui.px(16), 0, ui.px(8)) })
+            // Two rows of three; longer folders scroll.
             addView(ScrollView(context).apply {
                 isVerticalScrollBarEnabled = false
-                overScrollMode = View.OVER_SCROLL_NEVER
                 addView(list)
-            }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12) })
-        }
-
-        screen = FrameLayout(context).apply {
-            setBackgroundColor(surface)
-            addView(card, FrameLayout.LayoutParams(-1, -1))
+            }, LinearLayout.LayoutParams(-1, ui.px(160)))
         }
         setContentView(screen)
     }
@@ -257,7 +213,7 @@ class MetrolistPresentation(
         super.onStop()
     }
 
-    /** Lists one folder of Metrolist’s library. */
+    /** Lists one folder of Metrolist's library (playlists, songs, ...). */
     private fun open(id: String) {
         val b = browser ?: return
         parentId?.let { b.unsubscribe(it) }
@@ -266,13 +222,14 @@ class MetrolistPresentation(
             override fun onChildrenLoaded(loaded: String, children: MutableList<MediaBrowser.MediaItem>) {
                 if (loaded != parentId) return
                 list.removeAllViews()
-                val buttons = ArrayList<TextView>()
+                val buttons = ArrayList<android.view.View>()
                 if (path.isNotEmpty()) {
-                    buttons.add(menuButton("‹ Back") { open(path.removeAt(path.lastIndex)) })
+                    buttons.add(entry("Back", R.drawable.ic_ui_back) { open(path.removeAt(path.lastIndex)) })
                 }
                 for (item in children) {
-                    buttons.add(menuButton(item.description.title?.toString() ?: "Untitled") {
-                        val mediaId = item.mediaId ?: return@menuButton
+                    val glyph = if (item.isBrowsable) R.drawable.ic_ui_folder else R.drawable.ic_ui_note
+                    buttons.add(entry(item.description.title?.toString() ?: "Untitled", glyph) {
+                        val mediaId = item.mediaId ?: return@entry
                         if (item.isBrowsable) {
                             path.add(id)
                             open(mediaId)
@@ -282,25 +239,15 @@ class MetrolistPresentation(
                     })
                 }
                 buttons.chunked(3).forEach { group ->
-                    val line = LinearLayout(context)
-                    group.forEach {
-                        line.addView(it, LinearLayout.LayoutParams(0, dp(52), 1f).apply {
-                            setMargins(dp(4), dp(4), dp(4), dp(4))
-                        })
+                    val row = LinearLayout(context)
+                    for (i in 0 until 3) {
+                        row.addView(group.getOrNull(i) ?: android.view.View(context),
+                            LinearLayout.LayoutParams(0, ui.px(64), 1f).apply { setMargins(ui.px(8), ui.px(8), ui.px(8), ui.px(8)) })
                     }
-                    // Pad incomplete last row so columns stay aligned.
-                    repeat(3 - group.size) {
-                        line.addView(View(context), LinearLayout.LayoutParams(0, dp(52), 1f).apply {
-                            setMargins(dp(4), dp(4), dp(4), dp(4))
-                        })
-                    }
-                    list.addView(line)
+                    list.addView(row)
                 }
                 if (children.isEmpty()) {
-                    list.addView(text(
-                        "Nothing here. Grant SEGAKLINK notification access so it can browse Metrolist.",
-                        14f, muted
-                    ).apply { gravity = Gravity.CENTER; setPadding(dp(8), dp(16), dp(8), dp(8)) })
+                    list.addView(ui.text("Nothing here. Check that SEGAKLINK has notification access.", 15, ui.variant, ui.body))
                 }
             }
         })
@@ -308,101 +255,45 @@ class MetrolistPresentation(
 
     private fun render() {
         val data = controller?.metadata
-        val title = data?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Pick a song"
-        song.text = title
-        artist.text = data?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
-        nowPlayingLabel.text = if (data != null) "Now playing" else "Metrolist"
-
-        val cover = data?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-            ?: data?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        val state = controller?.playbackState
+        song.text = data?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Pick a song"
+        // Show Metrolist's own error, if it reports one.
+        artist.text = if (state?.state == PlaybackState.STATE_ERROR) state.errorMessage ?: "Metrolist could not play this"
+            else data?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
+        val cover = data?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data?.getBitmap(MediaMetadata.METADATA_KEY_ART)
         art.setImageBitmap(cover)
-
-        // Warm ambient glow from the cover’s average colour.
-        if (cover != null) {
-            val avg = Bitmap.createScaledBitmap(cover, 1, 1, true).getPixel(0, 0)
-            screen.background = glow(avg)
-        }
-
-        val playing = controller?.playbackState?.state == PlaybackState.STATE_PLAYING
+        if (cover != null) screen.background = ambient(Bitmap.createScaledBitmap(cover, 1, 1, true).getPixel(0, 0))
         playButton.setImageResource(
-            if (playing) R.drawable.ic_player_pause else R.drawable.ic_player_play
+            if (state?.state == PlaybackState.STATE_PLAYING) R.drawable.ic_player_pause else R.drawable.ic_player_play
         )
     }
 
-    // ── visual helpers ──────────────────────────────────────────────────────
-
-    private fun glow(color: Int) = GradientDrawable(
+    /** Soft tint from the top right, fading into the dark surface. */
+    private fun ambient(color: Int) = GradientDrawable(
         GradientDrawable.Orientation.TR_BL,
-        intArrayOf(
-            Color.rgb(Color.red(color) / 2, Color.green(color) / 2, Color.blue(color) / 2),
-            surface,
-            surface
-        )
+        intArrayOf(Color.rgb((Color.red(color) + 42) / 3, (Color.green(color) + 24) / 3, (Color.blue(color) + 16) / 3) or 0xFF000000.toInt(), ui.surface, ui.surface),
     )
 
-    private fun glassCard(fill: Int, radiusDp: Int) = GradientDrawable().apply {
-        setColor(fill)
-        cornerRadius = dp(radiusDp).toFloat()
-        setStroke(dp(1), glassStroke)
-    }
-
-    private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
-
-    private fun size(w: Int, h: Int) = LinearLayout.LayoutParams(dp(w), dp(h))
-
-    private fun shape(color: Int, radius: Int) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(radius).toFloat()
-    }
-
-    private fun ripple(fill: Int, radius: Int) =
-        RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), shape(fill, radius), null)
-
-    private fun text(value: String, sizeSp: Float, color: Int) = TextView(context).apply {
-        text = value
-        textSize = sizeSp
-        setTextColor(color)
-        maxLines = 1
-        ellipsize = android.text.TextUtils.TruncateAt.END
-    }
-
-    /** Rounded menu pill used in the library grid. */
-    private fun menuButton(label: String, onTap: () -> Unit) = TextView(context).apply {
-        text = label
-        textSize = 14f
-        setTextColor(onSurface)
-        gravity = Gravity.CENTER
-        maxLines = 1
-        ellipsize = android.text.TextUtils.TruncateAt.END
-        setPadding(dp(8), 0, dp(8), 0)
-        background = RippleDrawable(
-            ColorStateList.valueOf(0x33FFFFFF),
-            shape(Color.argb(28, 255, 255, 255), 16),
-            null
-        )
-        setOnClickListener { onTap() }
-    }
-
-    private fun icon(res: Int, tint: Int, onTap: () -> Unit) = ImageView(context).apply {
+    private fun image(res: Int, tint: Int) = ImageView(context).apply {
         setImageResource(res)
         setColorFilter(tint)
-        setPadding(dp(10), dp(10), dp(10), dp(10))
-        background = ripple(0x00000000, 28)
-        setOnClickListener { onTap() }
-        isClickable = true
     }
 
-    /** Filled circular play/pause button. */
-    private fun circleIcon(res: Int, fill: Int, tint: Int, onTap: () -> Unit) = ImageView(context).apply {
-        setImageResource(res)
-        setColorFilter(tint)
-        setPadding(dp(14), dp(14), dp(14), dp(14))
-        background = RippleDrawable(
-            ColorStateList.valueOf(0x44FFFFFF),
-            shape(fill, 29),
-            null
-        )
+    private fun circle(res: Int, fill: Int, tint: Int, onTap: () -> Unit) = image(res, tint).apply {
+        setPadding(ui.px(14), ui.px(14), ui.px(14), ui.px(14))
+        background = ui.ripple(fill, 999)
         setOnClickListener { onTap() }
-        isClickable = true
+    }
+
+    private fun entry(label: String, glyph: Int, onTap: () -> Unit) = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        background = ui.ripple(ui.high, 16, true)
+        setPadding(ui.px(16), 0, ui.px(16), 0)
+        addView(image(glyph, ui.primary), LinearLayout.LayoutParams(ui.px(22), ui.px(22)).apply { marginEnd = ui.px(8) })
+        addView(ui.text(label, 15, ui.onSurface, ui.strong).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        setOnClickListener { onTap() }
     }
 }
