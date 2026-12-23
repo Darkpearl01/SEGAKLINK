@@ -46,7 +46,7 @@ class CarSession(
         CarHomePresentation.Tile("Android Auto", R.drawable.ic_tile_android_auto, Color.parseColor("#B5EAD7")) { openAndroidAuto() },
         CarHomePresentation.Tile("Phone screen", R.drawable.ic_tile_phone_screen, Color.parseColor("#C7CEEA")) { openMirror() },
         CarHomePresentation.Tile("YouTube", R.drawable.ic_tile_youtube, Color.parseColor("#FFB7B2")) { openWeb("https://m.youtube.com") },
-        CarHomePresentation.Tile("YouTube Music", R.drawable.ic_tile_youtube_music, Color.parseColor("#FFDAC1")) { openWeb("https://music.youtube.com") },
+        CarHomePresentation.Tile("Waze", R.drawable.ic_tile_waze, Color.parseColor("#C7CEEA")) { openWaze() },
         CarHomePresentation.Tile("Metrolist", R.drawable.ic_tile_metrolist, Color.parseColor("#FFDAC1")) { openMetrolist() },
         CarHomePresentation.Tile("Settings", R.drawable.ic_tile_settings, Color.parseColor("#E0E0E8")) { showSettings() },
     ), onBack = { phone.back() }, onExit = ::exitToHome)
@@ -186,6 +186,14 @@ class CarSession(
     @Volatile private var openingAa = false
     private val aaServerRecoveryRequested = AtomicBoolean(false)
 
+    private fun openWaze() {
+    if (context.packageManager.getLaunchIntentForPackage("com.waze") == null) {
+        display.setStatus("Waze is not installed on this phone")
+    } else {
+        openAndroidAuto()
+        }
+    }
+    
     private fun openAndroidAuto() {
         if (dev.caraalink.aa.AaSessionProbe.active != null) {
             display.setStatus("AA: already running")
