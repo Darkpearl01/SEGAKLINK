@@ -30,7 +30,7 @@ class CarDisplay(
     private val onBack: () -> Unit,
     private val onExit: () -> Unit,
 ) {
-    enum class Mode { HOME, MIRROR, AA, WEB, LYRICS }
+    enum class Mode { HOME, MIRROR, AA, WEB, LYRICS, PLAYER }
 
     private val main = Handler(Looper.getMainLooper())
     private var carDisplay: VirtualDisplay? = null
@@ -187,6 +187,18 @@ class CarDisplay(
         showCurrent()
     }
 
+    /** Metrolist player page. */
+    fun showPlayer() = main.post {
+        if (mode == Mode.MIRROR) {
+            projection?.stop()
+            projection = null
+            mirrorDisplay?.release()
+            mirrorDisplay = null
+        }
+        mode = Mode.PLAYER
+        showCurrent()
+    }
+
     /** Shows a normal web page (YouTube, YouTube Music) full-screen on the car. */
     fun showWeb(url: String) = main.post {
         if (mode == Mode.MIRROR) {
@@ -213,6 +225,7 @@ class CarDisplay(
                 mode == Mode.MIRROR && projection != null -> mirrorPresentation(display)
                 mode == Mode.AA && aaVideoSize != null -> aaPresentation(display)
                 mode == Mode.WEB && webUrl != null -> WebAppPresentation(context, display, webUrl!!, onExit = ::showHome)
+                mode == Mode.PLAYER -> MetrolistPresentation(context, display, onBack = ::showHome)
                 mode == Mode.LYRICS -> LyricsPresentation(context, display, onBack = ::showHome)
                 else -> {
                     mode = Mode.HOME

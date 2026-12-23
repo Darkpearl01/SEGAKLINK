@@ -1,7 +1,6 @@
 package dev.caraalink.link
 
 import android.content.Context
-import android.content.Intent
 import android.graphics.Color
 import android.hardware.usb.UsbAccessory
 import android.media.projection.MediaProjection
@@ -136,10 +135,6 @@ class CarSession(
         mirrorWanted = false
         display.setProjection(projection, showMirrorNow = show)
         logger.log("Screen capture granted (showMirror=$show)")
-        if (metrolistWanted) {
-            metrolistWanted = false
-            launchMetrolist()
-        }
     }
 
     private fun release() {
@@ -438,35 +433,17 @@ class CarSession(
     @Volatile private var mirrorWanted = false
 
     private fun openMirror() {
-        metrolistWanted = false
         if (display.showMirror()) return
         mirrorWanted = true
         askForCapture()
     }
 
-    // --- Metrolist: open the installed app and mirror it to the car ---
-
-    @Volatile private var metrolistWanted = false
-
     private fun openMetrolist() {
-        if (context.packageManager.getLaunchIntentForPackage(METROLIST_PACKAGE) == null) {
+        if (context.packageManager.getLaunchIntentForPackage("com.metrolist.music") == null) {
             display.setStatus("Metrolist is not installed on this phone")
-            return
-        }
-        if (display.showMirror()) {
-            launchMetrolist()
         } else {
-            // Open it only after "Start now", so it doesn't cover that dialog.
-            metrolistWanted = true
-            mirrorWanted = true
-            askForCapture()
+            display.showPlayer()
         }
-    }
-
-    private fun launchMetrolist() {
-        val intent = context.packageManager.getLaunchIntentForPackage(METROLIST_PACKAGE) ?: return
-        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { logger.log("Could not open Metrolist: ${it.message}") }
     }
 
     private fun askForCapture() {
@@ -766,7 +743,6 @@ class CarSession(
     }
 
     companion object {
-        private const val METROLIST_PACKAGE = "com.metrolist.music"
         private const val TAG = "CarSession"
         private const val DEFAULT_BITRATE = 3_000_000
         private const val APPSTATUS_BACKGROUND = 0x20030

@@ -1,6 +1,9 @@
 package dev.caraalink.video
 
 import android.app.Presentation
+import android.os.Build
+import android.graphics.drawable.RippleDrawable
+import android.content.res.ColorStateList
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -135,115 +138,86 @@ fun buildHomeContent(
     onSwipeLeft: (() -> Unit)? = null,
 ): CarHomeContent {
     fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics).toInt()
-    val heightDp = context.resources.displayMetrics.heightPixels / context.resources.displayMetrics.density
-    val compact = heightDp < 480
-    val pad = dp(if (compact) 18 else 28)
-    val primary = Color.parseColor("#F5F7FA")
-    val secondary = Color.parseColor("#9AA7B6")
-    val red = Color.parseColor("#E53935")
-    val panelFill = Color.argb(190, 18, 24, 33)
-    val panelStroke = Color.argb(105, 210, 220, 235)
+    val compact = context.resources.displayMetrics.heightPixels / context.resources.displayMetrics.density < 480
 
-    fun glass(radius: Int) = GradientDrawable().apply {
+    // Material You: colours follow the phone's wallpaper on Android 12+.
+    fun tone(dynamic: Int, fallback: String) =
+        if (Build.VERSION.SDK_INT >= 31) context.getColor(dynamic) else Color.parseColor(fallback)
+    val surface = tone(android.R.color.system_neutral1_900, "#1C1B1F")
+    val surfaceHigh = tone(android.R.color.system_neutral2_800, "#312F36")
+    val onSurface = tone(android.R.color.system_neutral1_50, "#F4EFF4")
+    val muted = tone(android.R.color.system_neutral2_200, "#CAC4D0")
+    val accent = tone(android.R.color.system_accent1_200, "#D0BCFF")
+    val onAccent = tone(android.R.color.system_accent1_800, "#381E72")
+
+    fun shape(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
         cornerRadius = dp(radius).toFloat()
-        setColor(panelFill)
-        setStroke(dp(1), panelStroke)
     }
-    fun label(text: String, size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
-        this.text = text
+    fun label(value: String, size: Float, color: Int) = TextView(context).apply {
+        text = value
+        textSize = size
         setTextColor(color)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
-        if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
     }
 
-    val frame = FrameLayout(context).apply {
-        background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#080B10"), Color.parseColor("#141B26"), Color.parseColor("#090D13")))
-    }
+    val frame = FrameLayout(context).apply { setBackgroundColor(surface) }
     CarHomePresentation.backgroundFile(context).takeIf { it.exists() }?.let { file ->
         BitmapFactory.decodeFile(file.path)?.let { bmp ->
             frame.addView(ImageView(context).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                setImageDrawable(BitmapDrawable(context.resources, bmp))
-                setColorFilter(Color.argb(165, 3, 6, 11))
-            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                setImageBitmap(bmp)
+                setColorFilter(Color.argb(165, 0, 0, 0))
+            }, FrameLayout.LayoutParams(-1, -1))
         }
     }
 
     val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(pad, dp(if (compact) 15 else 22), pad, dp(14))
+        setPadding(dp(24), dp(12), dp(24), dp(16))
     }
 
-    // Top status / brand bar.
-    val top = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
+    val statusView = label("Ready", 12f, muted).apply {
+        gravity = Gravity.END
+        maxLines = 2
+        setPadding(dp(64), 0, 0, 0)
     }
-    val brand = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    brand.addView(label("SEGAKLINK", if (compact) 17f else 21f, primary, true).apply {
-        letterSpacing = 0.14f
-    })
-    brand.addView(label("PERFORMANCE COCKPIT", 9f, secondary).apply { letterSpacing = 0.18f })
-    top.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    val statusView = label("●  READY", 11f, Color.parseColor("#FF6A62"), true).apply {
-        gravity = Gravity.CENTER
-        setPadding(dp(13), dp(8), dp(13), dp(8))
-        background = glass(30)
-    }
-    top.addView(statusView)
-    root.addView(top)
+    root.addView(statusView, LinearLayout.LayoutParams(-1, -2))
 
-    // Main clock and optional vehicle artwork.
-    val middle = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-            topMargin = dp(if (compact) 12 else 18)
-            bottomMargin = dp(if (compact) 12 else 18)
-        }
-    }
     val center = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = glass(26)
-        setPadding(dp(if (compact) 18 else 26), dp(14), dp(18), dp(14))
-        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.15f)
+        gravity = Gravity.CENTER
     }
-    center.addView(label("GOOD TO SEE YOU", 9f, Color.parseColor("#FF625B"), true).apply { letterSpacing = 0.2f })
     center.addView(TextClock(context).apply {
         format12Hour = "h:mm"
         format24Hour = "HH:mm"
-        gravity = Gravity.START
-        setTextColor(primary)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 54f else 76f)
-        typeface = Typeface.create("sans-serif-condensed-light", Typeface.NORMAL)
-        setPadding(0, dp(2), 0, 0)
+        gravity = Gravity.CENTER
+        setTextColor(accent)
+        textSize = if (compact) 56f else 84f
+        typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
     })
     center.addView(TextClock(context).apply {
-        format12Hour = "EEEE  •  MMMM d"
-        format24Hour = "EEEE  •  d MMMM"
-        gravity = Gravity.START
-        setTextColor(secondary)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 12f else 16f)
+        format12Hour = "EEEE, d MMMM"
+        format24Hour = "EEEE, d MMMM"
+        gravity = Gravity.CENTER
+        setTextColor(onSurface)
+        textSize = 15f
     })
-    val infoView = label("", if (compact) 12f else 15f, secondary).apply {
-        setPadding(0, dp(8), 0, 0)
-    }
+    val infoView = label("", 13f, muted).apply { gravity = Gravity.CENTER }
     center.addView(infoView)
-
-    val widgetsView = label("", 11f, Color.parseColor("#C0CAD6")).apply {
-        setPadding(0, dp(12), 0, 0)
+    val widgetsView = label("", 12f, muted).apply {
+        gravity = Gravity.CENTER
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
     }
     center.addView(widgetsView)
+    root.addView(center, LinearLayout.LayoutParams(-1, 0, 1f))
+
     val widgetHandler = Handler(Looper.getMainLooper())
     val widgetTick = object : Runnable {
         override fun run() {
             val battery = context.getSystemService(BatteryManager::class.java)
                 ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
-            val parts = mutableListOf<String>()
-            if (battery != null) parts += "PHONE  $battery%"
-            NowPlayingInfo.summary()?.let { parts += (if (NowPlayingInfo.isPlaying) "PLAYING  " else "PAUSED  ") + it }
-            widgetsView.text = parts.joinToString("     •     ")
+            widgetsView.text = listOfNotNull(battery?.let { "Phone $it%" }, NowPlayingInfo.summary()).joinToString("  ·  ")
             widgetHandler.postDelayed(this, 3000)
         }
     }
@@ -251,119 +225,41 @@ fun buildHomeContent(
         override fun onViewAttachedToWindow(v: View) { widgetTick.run() }
         override fun onViewDetachedFromWindow(v: View) { widgetHandler.removeCallbacks(widgetTick) }
     })
-    middle.addView(center)
 
-    // Car picture: the owner's own PNG if one was picked, otherwise the bundled default.
-    val carBitmap = CarHomePresentation.carImageFile(context).takeIf { it.exists() }
-        ?.let { BitmapFactory.decodeFile(it.path) }
-        ?: BitmapFactory.decodeResource(context.resources, dev.caraalink.R.drawable.default_car)
-    carBitmap?.let { car ->
-        // Rounded frame: the picture is clipped to a rounded card, so its
-        // edges look soft instead of a hard rectangle on the car screen.
-        val card = FrameLayout(context).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = dp(28).toFloat()
-                setColor(Color.argb(60, 255, 255, 255))
-                setStroke(dp(2), Color.argb(120, 255, 255, 255))
-            }
-            clipToOutline = true
-            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            addView(ImageView(context).apply {
-                setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-                setImageBitmap(car)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        }
-        middle.addView(card, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.85f).apply {
-            marginStart = dp(16)
-        })
-    }
-    root.addView(middle)
-
-    // App launcher section. Keep the original tile callbacks and destinations intact.
-    val section = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, 0, 0, dp(9))
-    }
-    section.addView(label("QUICK ACCESS", if (compact) 11f else 13f, primary, true).apply { letterSpacing = 0.14f },
-        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    section.addView(label("SELECT A FUNCTION  ›", 9f, secondary).apply { letterSpacing = 0.1f })
-    root.addView(section)
-
-    val row = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (compact) 94 else 128))
-    }
-    tiles.forEachIndexed { index, tile ->
-        val card = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = glass(20)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { tile.onTap() }
-            val iconSize = dp(if (compact) 27 else 34)
-            addView(FrameLayout(context).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.argb(45, 229, 57, 53))
-                    setStroke(dp(1), Color.argb(130, 229, 57, 53))
-                }
+    // Two rows of pills, so longer names are not cut off.
+    tiles.chunked(3).forEach { rowTiles ->
+        val row = LinearLayout(context)
+        rowTiles.forEach { tile ->
+            val highlight = tile.label == "Metrolist"
+            val fill = if (highlight) accent else surfaceHigh
+            val ink = if (highlight) onAccent else onSurface
+            val pill = LinearLayout(context).apply {
+                gravity = Gravity.CENTER
+                background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), shape(fill, 32), null)
+                setOnClickListener { tile.onTap() }
                 addView(ImageView(context).apply {
                     setImageResource(tile.iconRes)
-                    setColorFilter(primary)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                }, FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
-            }, LinearLayout.LayoutParams(dp(if (compact) 44 else 54), dp(if (compact) 44 else 54)))
-            addView(label(tile.label.uppercase(), if (compact) 10f else 12f, primary, true).apply {
-                gravity = Gravity.CENTER
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(dp(4), dp(7), dp(4), 0)
-            })
+                    setColorFilter(ink)
+                }, LinearLayout.LayoutParams(dp(24), dp(24)))
+                addView(label(tile.label, 14f, ink).apply {
+                    maxLines = 2
+                    setPadding(dp(8), 0, 0, 0)
+                })
+            }
+            row.addView(pill, LinearLayout.LayoutParams(0, dp(if (compact) 56 else 72), 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
         }
-        row.addView(card, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-            if (index > 0) marginStart = dp(12)
-        })
+        root.addView(row, LinearLayout.LayoutParams(-1, -2))
     }
-    root.addView(row)
-    frame.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    frame.addView(root, FrameLayout.LayoutParams(-1, -1))
 
-    // Signature red motorsport pinstripe.
-    frame.addView(View(context).apply {
-        background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(Color.parseColor("#A80F18"), red, Color.parseColor("#FF786D"), Color.TRANSPARENT))
-    }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5), Gravity.TOP))
-    frame.addView(View(context).apply {
-        background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(Color.TRANSPARENT, red, Color.parseColor("#FF786D"), Color.TRANSPARENT))
-    }, FrameLayout.LayoutParams(dp(150), dp(2), Gravity.BOTTOM or Gravity.END).apply {
-        rightMargin = pad
-        bottomMargin = dp(5)
-    })
-    // Visible button to open page 2 (swipe alone is unreliable: it only sees touches
-    // that no tile or card consumed first).
     if (onSwipeLeft != null) {
         frame.addView(
-            TextView(context).apply {
-                text = "›"
+            label("›", 30f, onSurface).apply {
                 gravity = Gravity.CENTER
-                setTextColor(Color.parseColor("#2B2D42"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f)
-                typeface = Typeface.DEFAULT_BOLD
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.argb(140, 255, 255, 255))
-                    setStroke(dp(2), Color.argb(220, 255, 255, 255))
-                }
-                isClickable = true
+                background = shape(surfaceHigh, 26)
                 setOnClickListener { onSwipeLeft.invoke() }
             },
-            FrameLayout.LayoutParams(dp(52), dp(52), Gravity.END or Gravity.CENTER_VERTICAL).apply {
-                setMargins(0, 0, dp(4), 0)
-            },
+            FrameLayout.LayoutParams(dp(52), dp(52), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(12) },
         )
     }
     attachSwipe(frame, onSwipeLeft, null)
