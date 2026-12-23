@@ -1,19 +1,19 @@
 package dev.caraalink.video
 
 import android.app.Presentation
-import android.os.Build
-import android.graphics.drawable.RippleDrawable
-import android.content.res.ColorStateList
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Display
 import android.view.Gravity
@@ -26,31 +26,18 @@ import android.widget.TextClock
 import android.widget.TextView
 import dev.caraalink.R
 import dev.caraalink.settings.AppSettings
-import dev.caraalink.lyrics.buildLyricsContent
-import dev.caraalink.lyrics.LyricsPresentation
 import dev.caraalink.widgets.NowPlayingInfo
 import java.io.File
 
 /**
  * The screen the car shows when nothing is being mirrored: a big clock in
- * the middle and large tiles for a touchscreen in a moving car. Rendered on
- * our own private virtual display, so it needs no screen-capture permission
- * and Samsung DeX never sees it.
+ * the middle and large Apple-glass squircle tiles for a 7-inch touchscreen.
  */
 class CarHomePresentation(
     context: Context,
     display: Display,
     private val tiles: List<Tile>,
-    /**
-     * Owner reported having no way to leave CarAALink from its own home
-     * screen at all -- AA/Mirror both got a corner button for this (see
-     * AaCarPresentation/MirrorPresentation), the home screen never did, on
-     * the assumption that being on it already meant "home". Wired to the
-     * same phone-back action as Mirror's button: it backs out on the phone
-     * side rather than tearing down the whole USB session.
-     */
     private val onExit: (() -> Unit)? = null,
-    /** Swipe left on the home screen opens page 2 (lyrics). */
     private val onSwipeLeft: (() -> Unit)? = null,
 ) : Presentation(context, display) {
 
@@ -61,13 +48,20 @@ class CarHomePresentation(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val frame = FrameLayout(context).apply { setBackgroundColor(Color.parseColor("#0A0F12")) }
+        val frame = FrameLayout(context).apply { setBackgroundColor(Color.parseColor("#150C08")) }
         val built = buildHomeContent(context, tiles, onSwipeLeft)
         statusView = built.statusView
         infoView = built.infoView
-        frame.addView(built.root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        frame.addView(
+            built.root,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+
         if (onExit != null) {
-            fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics).toInt()
+            fun dp(v: Int) = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics
+            ).toInt()
+
             frame.addView(
                 TextView(context).apply {
                     text = "‹"
@@ -87,15 +81,16 @@ class CarHomePresentation(
                 },
             )
         }
-        // Some hardware encoders emit nothing for an unchanged screen; the car
-        // pulls frames continuously and gives up if they stop. A 1px view that
-        // flickers between two near-identical colours keeps frames flowing.
-        val ticker = android.view.View(context)
+
+        // Keep frames flowing for hardware encoders on static screens.
+        val ticker = View(context)
         frame.addView(ticker, FrameLayout.LayoutParams(1, 1))
         android.animation.ValueAnimator.ofInt(0, 1).apply {
             duration = 1000L
             repeatCount = android.animation.ValueAnimator.INFINITE
-            addUpdateListener { ticker.setBackgroundColor(if (it.animatedValue == 0) 0xFF0A0F12.toInt() else 0xFF0A0F13.toInt()) }
+            addUpdateListener {
+                ticker.setBackgroundColor(if (it.animatedValue == 0) 0xFF150C08.toInt() else 0xFF150C09.toInt())
+            }
             start()
         }
         setContentView(frame)
@@ -105,46 +100,62 @@ class CarHomePresentation(
         if (::statusView.isInitialized) statusView.text = text
     }
 
-    /** Line under the date (weather, etc.). */
     fun setInfo(text: String) {
         if (::infoView.isInitialized) infoView.text = text
     }
 
     companion object {
-        /** Image the owner picked on the phone (Settings tab in the app). */
         fun backgroundFile(context: Context) = File(context.applicationContext.filesDir, "car_background.jpg")
-
-        /** Car picture for the right side of the home screen (PNG keeps transparency). */
         fun carImageFile(context: Context) = File(context.applicationContext.filesDir, "car_image.png")
     }
 }
 
-/** What [buildHomeContent] returns: the full view plus the two live-updatable pieces. */
-data class CarHomeContent(val root: android.view.View, val statusView: TextView, val infoView: TextView)
+data class CarHomeContent(val root: View, val statusView: TextView, val infoView: TextView)
 
-/**
- * Builds the car home screen's content -- background, clock, car picture,
- * tiles -- as a plain [android.view.View] tree, decoupled from [Presentation]
- * so the exact same screen can be shown both on the car (via
- * [CarHomePresentation]) and in an on-phone preview
- * ([dev.caraalink.aa.AaPreviewActivity]) without two implementations drifting
- * apart.
- *
- * Style: frosted "glass" panels over a soft pastel gradient (light mode) or a
- * deep gradient (dark mode). Switched by the Dark mode setting on the phone.
- */
 fun buildHomeContent(
     context: Context,
     tiles: List<CarHomePresentation.Tile>,
     onSwipeLeft: (() -> Unit)? = null,
 ): CarHomeContent {
     val ui = CarUi(context)
+
     fun image(res: Int, tint: Int) = ImageView(context).apply {
         setImageResource(res)
         setColorFilter(tint)
     }
 
-    val frame = FrameLayout(context).apply { setBackgroundColor(ui.surface) }
+    fun glassDrawable(
+        radiusDp: Int,
+        colors: IntArray,
+        strokeColor: Int = Color.argb(102, 165, 139, 128), // #A58B80 @ 40%
+        bevelColor: Int = Color.argb(36, 242, 222, 214),   // #F2DED6 @ 14%
+    ): LayerDrawable {
+        val base = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+            cornerRadius = ui.px(radiusDp).toFloat()
+            setStroke(ui.px(1), strokeColor)
+        }
+        val bevel = GradientDrawable().apply {
+            cornerRadius = ui.px((radiusDp - 1).coerceAtLeast(0)).toFloat()
+            setColor(Color.TRANSPARENT)
+            setStroke(ui.px(1), bevelColor)
+        }
+        return LayerDrawable(arrayOf(base, bevel)).apply {
+            val inset = ui.px(1)
+            setLayerInset(1, inset, inset, inset, inset)
+        }
+    }
+
+    val frame = FrameLayout(context).apply {
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TR_BL,
+            intArrayOf(
+                Color.parseColor("#3E322D"),
+                Color.parseColor("#1B110D"),
+                ui.surface
+            )
+        )
+    }
+
     CarHomePresentation.backgroundFile(context).takeIf { it.exists() }?.let { file ->
         BitmapFactory.decodeFile(file.path)?.let { bmp ->
             frame.addView(ImageView(context).apply {
@@ -154,27 +165,35 @@ fun buildHomeContent(
             }, FrameLayout.LayoutParams(-1, -1))
         }
     }
+
     val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(ui.px(28), ui.px(28), ui.px(28), ui.px(28))
+        setPadding(ui.px(28), ui.px(24), ui.px(28), ui.px(24))
     }
 
-    // Top bar: status pill left, page 2 right.
+    // Top bar: frosted glass status pill left, Page 2 glass pill right.
     val statusView = ui.text("Ready", 12, ui.variant, ui.mono).apply { maxLines = 2 }
     val top = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
     top.addView(LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
-        background = ui.shape(ui.card, 999, true)
+        background = glassDrawable(
+            radiusDp = 999,
+            colors = intArrayOf(Color.argb(180, 35, 25, 21), Color.argb(200, 27, 17, 13))
+        )
         setPadding(ui.px(16), ui.px(10), ui.px(16), ui.px(10))
         addView(image(R.drawable.ic_ui_car, ui.tertiary), LinearLayout.LayoutParams(ui.px(20), ui.px(20)).apply { marginEnd = ui.px(8) })
         addView(statusView)
     })
     top.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
     if (onSwipeLeft != null) {
+        val page2Bg = glassDrawable(
+            radiusDp = 999,
+            colors = intArrayOf(Color.argb(180, 51, 40, 34), Color.argb(200, 35, 25, 21))
+        )
         top.addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = ui.ripple(ui.high, 999)
-            setPadding(ui.px(20), ui.px(12), ui.px(12), ui.px(12))
+            background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), page2Bg, null)
+            setPadding(ui.px(18), ui.px(10), ui.px(12), ui.px(10))
             addView(ui.text("Page 2", 15, ui.onSurface, ui.strong))
             addView(image(R.drawable.ic_ui_next_page, ui.onSurface), LinearLayout.LayoutParams(ui.px(22), ui.px(22)))
             setOnClickListener { onSwipeLeft.invoke() }
@@ -182,7 +201,7 @@ fun buildHomeContent(
     }
     root.addView(top, LinearLayout.LayoutParams(-1, -2))
 
-    // Clock, date and phone status in the middle.
+    // Clock, date, and phone telemetry in the middle.
     val center = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
@@ -200,7 +219,7 @@ fun buildHomeContent(
     val widgetsView = ui.text("", 12, ui.variant, ui.mono).apply {
         gravity = Gravity.CENTER
         maxLines = 1
-        ellipsize = android.text.TextUtils.TruncateAt.END
+        ellipsize = TextUtils.TruncateAt.END
         setPadding(0, ui.px(8), 0, 0)
     }
     center.addView(widgetsView)
@@ -213,7 +232,10 @@ fun buildHomeContent(
         override fun run() {
             val battery = context.getSystemService(BatteryManager::class.java)
                 ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
-            widgetsView.text = listOfNotNull(battery?.let { "Phone $it%" }, NowPlayingInfo.summary()).joinToString("  ·  ")
+            widgetsView.text = listOfNotNull(
+                battery?.let { "Phone $it%" },
+                NowPlayingInfo.summary()
+            ).joinToString("  ·  ")
             handler.postDelayed(this, 3000)
         }
     }
@@ -222,7 +244,7 @@ fun buildHomeContent(
         override fun onViewDetachedFromWindow(v: View) { handler.removeCallbacks(tick) }
     })
 
-    // 3-column launcher pills.
+    // 3x2 Apple Liquid Glass squircle launcher for 7-inch touchscreens.
     tiles.chunked(3).forEach { group ->
         val row = LinearLayout(context)
         group.forEach { tile ->
@@ -232,19 +254,48 @@ fun buildHomeContent(
                 "Metrolist" -> ui.onAccent
                 "Android Auto", "Waze" -> ui.tertiary
                 "YouTube" -> ui.error
-                else -> ui.variant
+                else -> ui.onSurface
             }
-            val pill = LinearLayout(context).apply {
+            val fillColors = if (primaryTile) {
+                intArrayOf(Color.argb(230, 255, 138, 76), Color.argb(215, 255, 182, 147))
+            } else {
+                intArrayOf(Color.argb(166, 51, 40, 34), Color.argb(204, 27, 17, 13))
+            }
+            val strokeColor = if (primaryTile) {
+                Color.argb(204, 255, 182, 147)
+            } else {
+                Color.argb(102, 165, 139, 128)
+            }
+
+            val squircleBg = glassDrawable(28, fillColors, strokeColor)
+            val squircle = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                background = ui.ripple(if (primaryTile) ui.accent else ui.high, 999)
+                background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), squircleBg, null)
+                setPadding(ui.px(12), ui.px(14), ui.px(12), ui.px(14))
                 setOnClickListener { tile.onTap() }
-                addView(image(tile.iconRes, iconInk), LinearLayout.LayoutParams(ui.px(32), ui.px(32)).apply { marginEnd = ui.px(8) })
-                addView(ui.text(tile.label, 15, ink, ui.strong).apply { maxLines = 2 })
+
+                addView(
+                    image(tile.iconRes, iconInk).apply { scaleType = ImageView.ScaleType.FIT_CENTER },
+                    LinearLayout.LayoutParams(ui.px(48), ui.px(48))
+                )
+                addView(ui.text(tile.label, 16, ink, ui.strong).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(0, ui.px(10), 0, 0)
+                })
             }
-            row.addView(pill, LinearLayout.LayoutParams(0, ui.px(80), 1f).apply { setMargins(ui.px(8), ui.px(8), ui.px(8), ui.px(8)) })
+            row.addView(
+                squircle,
+                LinearLayout.LayoutParams(0, ui.px(132), 1f).apply {
+                    setMargins(ui.px(8), ui.px(8), ui.px(8), ui.px(8))
+                }
+            )
         }
         root.addView(row, LinearLayout.LayoutParams(-1, -2))
     }
+
     frame.addView(root, FrameLayout.LayoutParams(-1, -1))
     attachSwipe(frame, onSwipeLeft, null)
     return CarHomeContent(frame, statusView, infoView)
