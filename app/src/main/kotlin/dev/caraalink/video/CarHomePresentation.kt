@@ -140,15 +140,13 @@ fun buildHomeContent(
     fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics).toInt()
     val compact = context.resources.displayMetrics.heightPixels / context.resources.displayMetrics.density < 480
 
-    // Material You: colours follow the phone's wallpaper on Android 12+.
-    fun tone(dynamic: Int, fallback: String) =
-        if (Build.VERSION.SDK_INT >= 31) context.getColor(dynamic) else Color.parseColor(fallback)
-    val surface = tone(android.R.color.system_neutral1_900, "#1C1B1F")
-    val surfaceHigh = tone(android.R.color.system_neutral2_800, "#312F36")
-    val onSurface = tone(android.R.color.system_neutral1_50, "#F4EFF4")
-    val muted = tone(android.R.color.system_neutral2_200, "#CAC4D0")
-    val accent = tone(android.R.color.system_accent1_200, "#D0BCFF")
-    val onAccent = tone(android.R.color.system_accent1_800, "#381E72")
+    // Same colours as the Metrolist player.
+    val surface = Color.parseColor("#0C0C0E")
+    val surfaceHigh = Color.argb(28, 255, 255, 255)
+    val onSurface = Color.parseColor("#F5F3F0")
+    val muted = Color.parseColor("#9A9590")
+    val accent = Color.parseColor("#FF8A4C")
+    val onAccent = Color.WHITE
 
     fun shape(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
@@ -160,7 +158,12 @@ fun buildHomeContent(
         setTextColor(color)
     }
 
-    val frame = FrameLayout(context).apply { setBackgroundColor(surface) }
+    val frame = FrameLayout(context).apply {
+    background = GradientDrawable(
+        GradientDrawable.Orientation.TR_BL,
+        intArrayOf(Color.parseColor("#5A2A14"), surface, surface),
+    )
+}
     CarHomePresentation.backgroundFile(context).takeIf { it.exists() }?.let { file ->
         BitmapFactory.decodeFile(file.path)?.let { bmp ->
             frame.addView(ImageView(context).apply {
@@ -235,7 +238,7 @@ fun buildHomeContent(
             val ink = if (highlight) onAccent else onSurface
             val pill = LinearLayout(context).apply {
                 gravity = Gravity.CENTER
-                background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), shape(fill, 32), null)
+                background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), shape(fill, 16), null)
                 setOnClickListener { tile.onTap() }
                 addView(ImageView(context).apply {
                     setImageResource(tile.iconRes)
