@@ -1,5 +1,4 @@
 package dev.caraalink.video
-import dev.caraalink.lyrics.LyricsPresentation
 
 import android.app.Presentation
 import android.content.Context
@@ -175,7 +174,7 @@ class CarDisplay(
     }
 
     private var webUrl: String? = null
-    /** Page 2: the lyrics of the song playing now. */
+    /** Page 2: the speedometer. */
     fun showLyrics() = main.post {
         if (mode == Mode.MIRROR) {
             projection?.stop()
@@ -217,6 +216,25 @@ class CarDisplay(
     private var aaOnSurface: ((Surface?) -> Unit)? = null
     private var aaOnTouch: ((pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit)? = null
 
+    // The head unit drops the link if a still page stops producing frames,
+    // so change one pixel regularly (the home page already does this).
+    private fun keepFramesFlowing(page: android.app.Presentation) {
+        val dot = android.view.View(page.context)
+        page.addContentView(dot, android.view.ViewGroup.LayoutParams(1, 1))
+        val animator = android.animation.ValueAnimator.ofInt(0, 1).apply {
+            duration = 1000L
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            addUpdateListener {
+                dot.setBackgroundColor(if (it.animatedValue == 0) 0xFF150C08.toInt() else 0xFF150C09.toInt())
+            }
+        }
+        dot.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: android.view.View) = animator.start()
+            override fun onViewDetachedFromWindow(v: android.view.View) = animator.cancel()
+        })
+        if (dot.isAttachedToWindow) animator.start()
+    }
+
     private fun showCurrent() {
         val display = carDisplay?.display ?: return
         presentation?.dismiss()
@@ -226,7 +244,7 @@ class CarDisplay(
                 mode == Mode.AA && aaVideoSize != null -> aaPresentation(display)
                 mode == Mode.WEB && webUrl != null -> WebAppPresentation(context, display, webUrl!!, onExit = ::showHome)
                 mode == Mode.PLAYER -> MetrolistPresentation(context, display, onBack = ::showHome)
-                mode == Mode.LYRICS -> LyricsPresentation(context, display, onBack = ::showHome)
+                mode == Mode.LYRICS -> SpeedometerPresentation(context, display, onBack = ::showHome)
                 else -> {
                     mode = Mode.HOME
                     mirrorDisplay?.surface = null
@@ -244,7 +262,12 @@ class CarDisplay(
                         it.setInfo(info)
                     }
                 }
-            }.also { if (it !is CarHomePresentation) it.show() }
+            }.also {
+                if (it !is CarHomePresentation) {
+                    it.show()
+                    keepFramesFlowing(it)
+                }
+            }
         } catch (e: WindowManager.InvalidDisplayException) {
             Log.e(TAG, "presentation failed", e)
             null

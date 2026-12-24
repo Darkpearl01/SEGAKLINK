@@ -194,7 +194,7 @@ fun buildHomeContent(
             gravity = Gravity.CENTER_VERTICAL
             background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), page2Bg, null)
             setPadding(ui.px(18), ui.px(10), ui.px(12), ui.px(10))
-            addView(ui.text("Page 2", 15, ui.onSurface, ui.strong))
+            addView(ui.text("Speed", 15, ui.onSurface, ui.strong))
             addView(image(R.drawable.ic_ui_next_page, ui.onSurface), LinearLayout.LayoutParams(ui.px(22), ui.px(22)))
             setOnClickListener { onSwipeLeft.invoke() }
         })

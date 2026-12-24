@@ -314,7 +314,7 @@ class MetrolistPresentation(
 
             override fun onConnectionFailed() {
                 song.text = "Could not connect to Metrolist"
-                artist.text = "Check that Metrolist is installed and running"
+                artist.text = "Turn on Notification access for SEGAKLINK, then reopen"
             }
         }, Bundle().apply {
             putInt("androidx.media.MediaBrowserCompat.Extras.KEY_ROOT_CHILDREN_LIMIT", 5)
